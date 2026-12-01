@@ -1,3 +1,11 @@
+<!-- =========================================================================
+  PHẦN BỔ SUNG (ZenTech Data Dictionary)
+  - Giữ nguyên toàn bộ nội dung code gốc.
+  - Bổ sung 2 bảng mới vào đúng phân khu nghiệp vụ:
+    1. `wallet_transactions` — Cuối SECTION 1 (sau bảng `addresses`)
+    2. `order_returns`       — Cuối SECTION 4 (sau bảng `order_status_logs`)
+========================================================================= -->
+
 # 📋 Từ điển Dữ liệu (Data Dictionary)
 ## ZenTech — Website Gaming Gear & Phụ kiện máy tính
 
@@ -73,6 +81,27 @@
 | `street` | `VARCHAR(255)` | NN | Số nhà, tên đường (chi tiết) |
 | `is_default` | `TINYINT(1)` | NN · D=0 | 1 = địa chỉ mặc định |
 | `created_at` | `DATETIME` | NN · D=NOW() | Ngày tạo địa chỉ |
+
+---
+
+<!-- ==================== PHẦN BỔ SUNG 1: Bảng wallet_transactions ==================== -->
+### Bảng `wallet_transactions` — Lịch sử giao dịch ví
+
+> Lưu toàn bộ biến động số dư ví nội bộ của người dùng (nạp tiền, thanh toán đơn hàng, nhận hoàn tiền từ yêu cầu trả hàng, rút tiền).
+
+| Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả nghiệp vụ |
+|-----------|--------------|-----------|-----------------|
+| `id` | `INT UNSIGNED` | 🔑 PK · AI · NN | Định danh giao dịch ví |
+| `user_id` | `INT UNSIGNED` | 🔗 FK → `users.id` · NN | Chủ sở hữu ví thực hiện giao dịch |
+| `order_id` | `INT UNSIGNED` | 🔗 FK → `orders.id` | Đơn hàng liên quan (nếu thanh toán hoặc hoàn tiền đơn) |
+| `return_id` | `INT UNSIGNED` | 🔗 FK → `order_returns.id` | Phiếu trả hàng liên quan (nếu nhận tiền hoàn trả) |
+| `type` | `ENUM('deposit','withdraw','payment','refund')` | NN | Loại GD: `deposit` (nạp), `withdraw` (rút), `payment` (thanh toán), `refund` (hoàn tiền) |
+| `amount` | `DECIMAL(14,0)` | NN | Số tiền biến động (VNĐ) |
+| `balance_before` | `DECIMAL(14,0)` | NN | Số dư ví trước giao dịch |
+| `balance_after` | `DECIMAL(14,0)` | NN | Số dư ví sau giao dịch |
+| `description` | `VARCHAR(255)` | — | Nội dung / ghi chú chi tiết giao dịch |
+| `created_at` | `DATETIME` | NN · D=NOW() | Thời điểm phát sinh giao dịch |
+<!-- ==================== HẾT PHẦN BỔ SUNG 1 ==================== -->
 
 ---
 
@@ -351,6 +380,32 @@
 | `changed_by` | `INT UNSIGNED` | 🔗 FK → `users.id` | Người thực hiện thay đổi (admin/staff) |
 | `note` | `TEXT` | — | Ghi chú kèm theo thay đổi |
 | `created_at` | `DATETIME` | NN · D=NOW() | Thời điểm ghi log |
+
+---
+
+<!-- ==================== PHẦN BỔ SUNG 2: Bảng order_returns ==================== -->
+### Bảng `order_returns` — Yêu cầu trả hàng & Hoàn tiền
+
+> Lưu yêu cầu đổi/trả hàng của khách sau khi đơn đã giao (`delivered`). Hỗ trợ hoàn tiền về ví nội bộ (`wallet_transactions`) hoặc chuyển khoản ngân hàng.
+
+| Tên trường | Kiểu dữ liệu | Ràng buộc | Mô tả nghiệp vụ |
+|-----------|--------------|-----------|-----------------|
+| `id` | `INT UNSIGNED` | 🔑 PK · AI · NN | Định danh yêu cầu trả hàng |
+| `return_code` | `VARCHAR(30)` | NN · UQ | Mã phiếu trả hàng hiển thị (VD: `RT20261201001`) |
+| `order_id` | `INT UNSIGNED` | 🔗 FK → `orders.id` · NN | Đơn hàng yêu cầu trả |
+| `user_id` | `INT UNSIGNED` | 🔗 FK → `users.id` · NN | Khách hàng gửi yêu cầu trả |
+| `reason` | `ENUM('defective','wrong_item','not_as_described','other')` | NN | Lý do: `defective` (lỗi NSX), `wrong_item` (giao sai), `not_as_described` (khác mô tả), `other` (khác) |
+| `description` | `TEXT` | NN | Mô tả chi tiết lỗi / tình trạng sản phẩm |
+| `evidence_images` | `JSON` | — | Danh sách URL ảnh/video minh chứng (mảng JSON) |
+| `refund_amount` | `DECIMAL(14,0)` | NN · D=0 | Số tiền hoàn trả (VNĐ) |
+| `refund_method` | `ENUM('wallet','bank_transfer')` | NN · D='wallet' | Phương thức hoàn: `wallet` (ví ZenTech) hoặc `bank_transfer` (chuyển khoản) |
+| `status` | `ENUM('pending','approved','rejected','returning','completed')` | NN · D='pending' | Trạng thái: `pending` (chờ duyệt), `approved` (đã duyệt), `rejected` (từ chối), `returning` (đang gửi trả), `completed` (hoàn tất) |
+| `admin_note` | `TEXT` | — | Ghi chú xử lý / lý do từ chối của Admin |
+| `processed_by` | `INT UNSIGNED` | 🔗 FK → `users.id` | Admin / Staff phê duyệt yêu cầu |
+| `processed_at` | `DATETIME` | — | Thời điểm duyệt / từ chối yêu cầu |
+| `created_at` | `DATETIME` | NN · D=NOW() | Ngày tạo yêu cầu trả hàng |
+| `updated_at` | `DATETIME` | NN | Ngày cập nhật gần nhất |
+<!-- ==================== HẾT PHẦN BỔ SUNG 2 ==================== -->
 
 ---
 
